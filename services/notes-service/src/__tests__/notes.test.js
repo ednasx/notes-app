@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken'
 import dotenv from 'dotenv'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import Folder from '../models/Folder.js'
 
 
 // Load TEST env (separate DB + secret) BEFORE importing the app
@@ -25,6 +26,24 @@ const testUserId = new mongoose.Types.ObjectId().toString()
 // signed with the same JWT_SECRET the middleware verifies with,
 // carrying { userId } because authenticate does req.userId = decoded.userId
 const token = jwt.sign({ userId: testUserId }, process.env.JWT_SECRET)
+
+// A second user, who owns folders our test user must not be able to use
+const otherUserId = new mongoose.Types.ObjectId().toString()
+
+// Helpers: call the notes API as the main test user
+function createNote(body) {
+    return request(app)
+        .post('/api/notes')
+        .set('Authorization', `Bearer ${token}`)
+        .send(body)
+}
+
+function updateNote(id, body) {
+    return request(app)
+        .put(`/api/notes/${id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(body)
+}
 
 
 beforeAll(async () => {
@@ -77,5 +96,70 @@ describe('POST /api/notes', () => {
 
         expect(res.status).toBe(400)
         expect(res.body.error).toBe('Title is required')
+    })
+})
+
+describe('Notes in folders', () => {
+
+    it('creates a note inside one of my folders', async () => {
+        const folder = await Folder.create({ userId: testUserId, name: 'Kubernetes' })
+
+        const res = await createNote({ title: 'ClusterIP', folderId: folder._id.toString() })
+
+        expect(res.status).toBe(201)
+        expect(res.body.note.folderId).toBe(folder._id.toString())
+    })
+
+    it('puts a note without a folder in Unfiled (folderId null)', async () => {
+        const res = await createNote({ title: 'Loose note' })
+
+        expect(res.status).toBe(201)
+        expect(res.body.note.folderId).toBeNull()
+    })
+
+    it('rejects a folder that belongs to another user with 404', async () => {
+        const othersFolder = await Folder.create({ userId: otherUserId, name: 'Private' })
+
+        const res = await createNote({ title: 'Sneaky', folderId: othersFolder._id.toString() })
+
+        expect(res.status).toBe(404)
+        expect(res.body.error).toBe('Folder not found')
+    })
+
+    it('rejects a badly formatted folder ID with 400', async () => {
+        const res = await createNote({ title: 'Broken', folderId: 'not-an-id' })
+
+        expect(res.status).toBe(400)
+        expect(res.body.error).toBe('Invalid folder ID format')
+    })
+
+    it('moves a note into a folder with PUT', async () => {
+        const folder = await Folder.create({ userId: testUserId, name: 'Linux' })
+        const note = await createNote({ title: 'chmod basics' })
+
+        const res = await updateNote(note.body.note._id, { folderId: folder._id.toString() })
+
+        expect(res.status).toBe(200)
+        expect(res.body.note.folderId).toBe(folder._id.toString())
+    })
+
+    it('moves a note back to Unfiled with folderId null', async () => {
+        const folder = await Folder.create({ userId: testUserId, name: 'Linux' })
+        const note = await createNote({ title: 'chmod basics', folderId: folder._id.toString() })
+
+        const res = await updateNote(note.body.note._id, { folderId: null })
+
+        expect(res.status).toBe(200)
+        expect(res.body.note.folderId).toBeNull()
+    })
+
+    it("rejects moving a note into another user's folder with 404", async () => {
+        const othersFolder = await Folder.create({ userId: otherUserId, name: 'Private' })
+        const note = await createNote({ title: 'Mine' })
+
+        const res = await updateNote(note.body.note._id, { folderId: othersFolder._id.toString() })
+
+        expect(res.status).toBe(404)
+        expect(res.body.error).toBe('Folder not found')
     })
 })
