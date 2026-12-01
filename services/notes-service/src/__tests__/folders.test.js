@@ -6,6 +6,7 @@ import dotenv from 'dotenv'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import Folder from '../models/Folder'
+import Note from '../models/Note.js'
 
 
 // Load TEST env BEFORE importing the app 
@@ -27,6 +28,25 @@ function createFolder(body, authToken = token) {
         .post('/api/folders')
         .set('Authorization', `Bearer ${authToken}`)
         .send(body)
+}
+
+function renameFolder(id, body, authToken = token) {
+    return request(app)
+        .put(`/api/folders/${id}`)
+        .set('Authorization', `Bearer ${authToken}`)
+        .send(body)
+}
+
+function deleteFolder(id, authToken = token) {
+    return request(app)
+        .delete(`/api/folders/${id}`)
+        .set('Authorization', `Bearer ${authToken}`)
+}
+
+function listFolders(authToken = token) {
+    return request(app)
+        .get('/api/folders')
+        .set('Authorization', `Bearer ${authToken}`)
 }
 
 beforeAll(async () => {
@@ -151,5 +171,121 @@ describe('GET /api/folders', () => {
         expect(res.status).toBe(200)
         expect(res.body.folders.map((f) => f.name)).toEqual(['Kubernetes', 'Networking'])
         expect(res.body.folders.every((f) => f.userId === testUserId)).toBe(true)
+    })
+})
+
+describe('PUT /api/folders/:id (rename)', () => {
+
+    it('renames one of my folders with 200', async () => {
+        const folder = await createFolder({ name: 'Kubernets' })
+
+        const res = await renameFolder(folder.body.folder._id, { name: '  Kubernetes  '})
+
+        expect(res.status).toBe(200)
+        expect(res.body.message).toBe('Folder updated successfully')
+        expect(res.body.folder.name).toBe('Kubernetes')
+    })
+
+    it('rejects an empty new name with 400', async () => {
+        const folder = await createFolder({ name: 'Kubernetes' })
+
+        const res = await renameFolder(folder.body.folder._id, { name: '  '})
+
+        expect(res.status).toBe(400)
+        expect(res.body.error).toBe('Folder name is required')
+    })
+
+    it('rejects renaming to a name already used in the same place with 409', async () => {
+        await createFolder({ name: 'Linux' })
+        const folder = await createFolder({ name: 'Kubernetes' })
+
+        const res = await renameFolder(folder.body.folder._id, { name: 'LINUX' })
+
+        expect(res.status).toBe(409)
+        expect(res.body.error).toBe('A folder with this name already exists here')
+    })
+
+    it('does not move a folder: parentId in the body is ignored', async () => {
+        const target = await createFolder({ name: 'Target' })
+        const folder = await createFolder({ name: 'Kubernetes' })
+
+        const res = await renameFolder(folder.body.folder._id, {
+            name: 'K8s',
+            parentId: target.body.folder._id
+        })
+
+        expect(res.status).toBe(200)
+        expect(res.body.folder.name).toBe('K8s')
+        expect(res.body.folder.parentId).toBeNull()
+    })
+
+    it("returns 404 for another user's folder", async () => {
+        const othersFolder = await createFolder({ name: 'Private' }, otherToken)
+
+        const res = await renameFolder(othersFolder.body.folder._id, { name: 'Hacked' })
+
+        expect(res.status).toBe(404)
+        expect(res.body.error).toBe('Folder not found')
+    })
+
+    it('rejects a badly formatted folder ID with 400', async () => {
+        const res = await renameFolder('not-an-id', { name: 'Anything' })
+
+        expect(res.status).toBe(400)
+        expect(res.body.error).toBe('Invalid folder ID format')
+    })
+})
+
+describe('DELETE /api/folder/:id', () => {
+    
+    it('deletes an empty folder with 200', async () => {
+        const folder = await createFolder({ name: 'Old stuff' })
+
+        const res = await deleteFolder(folder.body.folder._id)
+        
+        expect(res.status).toBe(200)
+        expect(res.body.message).toBe('Folder deleted successfully')
+
+        const list = await listFolders()
+        expect(list.body.folders).toHaveLength(0)
+    })
+
+    it('refuses to delete a folder that has a sub-folder with 409', async () => {
+        const parent = await createFolder({ name: 'Kubernetes' })
+        await createFolder({ name: 'Networking', parentId: parent.body.folder._id })
+
+        const res = await deleteFolder(parent.body.folder._id)
+
+        expect(res.status).toBe(409)
+        expect(res.body.error).toBe('Folder is not empty')
+    })
+
+    it('refuses to delete a folder that has a note with 409', async () => {
+        const folder = await createFolder({ name: 'Kubernetes' })
+        await Note.create({ userId: testUserId, title: 'ClusterIP', folderId: folder.body.folder._id })
+
+        const res = await deleteFolder(folder.body.folder._id)
+
+        expect(res.status).toBe(409)
+        expect(res.body.error).toBe('Folder is not empty')
+    })
+
+    it("returns 404 for another user's folder and leaves it in place", async () => {
+        const othersFolder = await createFolder({ name: 'Private' }, otherToken)
+        
+        const res = await deleteFolder(othersFolder.body.folder._id)
+
+        expect(res.status).toBe(404)
+        expect(res.body.error).toBe('Folder not found')
+
+        const theirList = await listFolders(otherToken)
+        expect(theirList.body.folders).toHaveLength(1)
+    })
+
+    it('rejects a badly formatted folder ID with 400', async () => {
+        const res = await deleteFolder('not-an-id')
+
+        expect(res.status).toBe(400)
+        expect(res.body.error).toBe('Invalid folder ID format')
     })
 })

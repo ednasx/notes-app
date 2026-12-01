@@ -1,7 +1,6 @@
 import Note from '../models/Note.js'
 import Folder from '../models/Folder.js'
-
-const OBJECT_ID_PATTERN = /^[0-9a-f]{24}$/i
+import { isObjectId } from '../utils/validation.js'
 
 // Checks a folderId sent by the client 
 // Returns a null if it's fine (no folder = Unfiled, or a folder this user owns),
@@ -11,7 +10,7 @@ async function checkFolder(folderId, userId) {
         return null
     }
 
-    if (typeof folderId !== 'string' || !OBJECT_ID_PATTERN.test(folderId)) {
+    if (!isObjectId(folderId)) {
         return { status: 400, error: 'Invalid folder ID format'}
     }
 
