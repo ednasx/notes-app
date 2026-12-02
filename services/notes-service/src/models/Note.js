@@ -20,12 +20,20 @@ const noteSchema = new mongoose.Schema(
         tags: {
             type: [String],
             default: []
+        },
+        folderId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'Folder',
+            default: null
         }
     },
     {
         timestamps: true
     }
 )
+
+// Fast lookup of "notes of this user in this folder" (used by the folder delete check)
+noteSchema.index({ userId: 1, folderId: 1 })
 
 const Note = mongoose.model('Note', noteSchema)
 

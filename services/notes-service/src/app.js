@@ -2,6 +2,7 @@ import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 import notesRoutes from './routes/notesRoutes.js'
+import folderRoutes from './routes/foldersRoutes.js'
 
 const app = express()
 
@@ -18,6 +19,7 @@ app.use(cors())
 app.use(express.json())
 
 app.use('/api/notes', notesRoutes)
+app.use('/api/folders', folderRoutes)
 
 app.get('/health', (req, res) => {
     res.status(200).json({

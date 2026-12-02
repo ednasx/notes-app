@@ -1,8 +1,30 @@
 import Note from '../models/Note.js'
+import Folder from '../models/Folder.js'
+import { isObjectId } from '../utils/validation.js'
+
+// Checks a folderId sent by the client 
+// Returns a null if it's fine (no folder = Unfiled, or a folder this user owns),
+// otherwise { status, error } describing what to send back.
+async function checkFolder(folderId, userId) {
+    if (folderId === undefined || folderId === null) {
+        return null
+    }
+
+    if (!isObjectId(folderId)) {
+        return { status: 400, error: 'Invalid folder ID format'}
+    }
+
+    const folder = await Folder.exists({ _id: folderId, userId })
+    if (!folder) {
+        return { status: 404, error: 'Folder not found' }
+    }
+
+    return null
+}
 
 export const createNote = async (req, res) => {
     try {
-        const { title, content, tags } = req.body
+        const { title, content, tags, folderId } = req.body
 
         if (!title || title.trim() === '') {
             return res.status(400).json({
@@ -10,11 +32,17 @@ export const createNote = async (req, res) => {
             })
         }
 
+        const folderProblem = await checkFolder(folderId, req.userId)
+        if (folderProblem) {
+            return res.status(folderProblem.status).json({ error: folderProblem.error })
+        }
+
         const note = await Note.create({
             userId: req.userId,
             title,
             content,
-            tags
+            tags,
+            folderId: folderId ?? null
         })
 
         return res.status(201).json({
@@ -76,7 +104,7 @@ export const getNoteById = async (req, res) => {
 
 export const updateNote = async (req, res) => {
     try {
-        const { title, content, tags } = req.body
+        const { title, content, tags, folderId } = req.body
 
         if (title !== undefined && title.trim() === '') {
             return res.status(400).json({
@@ -88,11 +116,17 @@ export const updateNote = async (req, res) => {
         if (title !== undefined) updates.title = title
         if (content !== undefined) updates.content = content
         if (tags !== undefined) updates.tags = tags
+        if (folderId !== undefined) updates.folderId = folderId
 
         if (Object.keys(updates).length === 0) {
             return res.status(400).json({
                 error: 'No fields provided to update'
             })
+        }
+
+        const folderProblem = await checkFolder(folderId, req.userId) 
+        if (folderProblem) {
+            return res.status(folderProblem.status).json({ error: folderProblem.error })
         }
 
         const note = await Note.findOneAndUpdate(
