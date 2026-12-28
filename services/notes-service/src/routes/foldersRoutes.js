@@ -1,6 +1,6 @@
 import { Router } from "express"
-import authenticate from "../middleware/authenticate"
-import { createFolder, getFolders, updateFolder, deleteFolder } from "../controllers/foldersController"
+import authenticate from "../middleware/authenticate.js"
+import { createFolder, getFolders, updateFolder, deleteFolder } from "../controllers/foldersController.js"
 
 const router = Router()
 
