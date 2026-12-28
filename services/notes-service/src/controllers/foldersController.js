@@ -1,6 +1,6 @@
-import Folder from '../models/Folder'
-import Note from '../models/Note'
-import { isObjectId } from '../utils/validation'
+import Folder from '../models/Folder.js'
+import Note from '../models/Note.js'
+import { isObjectId } from '../utils/validation.js'
 
 const MAX_NAME_LENGTH = 100
 

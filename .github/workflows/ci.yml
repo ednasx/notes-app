@@ -100,5 +100,10 @@ jobs:
       - name: Run tests
         run: npm run test:ci
         working-directory: services/notes-service
+
+      - name: Check the app loads in plain Node
+        run: npm run check:load
+        working-directory: services/notes-service
+        
       
       

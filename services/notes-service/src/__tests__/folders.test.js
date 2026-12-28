@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken'
 import dotenv from 'dotenv'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import Folder from '../models/Folder'
+import Folder from '../models/Folder.js'
 import Note from '../models/Note.js'
 
 
