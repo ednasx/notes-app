@@ -1,12 +1,15 @@
 import { useState, useEffect, useRef } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link, useParams, useSearchParams } from "react-router-dom"
 import { Search } from "lucide-react"
 import { useAuth } from "@/hooks/useAuth"
 import { getNotesRequest, deleteNoteRequest, type Note } from "@/services/noteService"
 import Spinner from "@/components/Spinner"
 import { CreateNoteDialog } from "@/components/CreateNoteDialog"
 import { EditNoteDialog } from "@/components/EditNoteDialog"
-import { NotesSidebar, type TagCount } from "@/components/NotesSidebar"
+import { NotesSidebar, UNFILED, type TagCount } from "@/components/NotesSidebar"
+import { buildFolderTree } from "@/lib/folderTree"
+import { MOCK_FOLDERS } from "@/mocks/folders"
+import type { Folder } from "@/services/folderService"
 import { NoteCard } from "@/components/NoteCard"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
@@ -26,6 +29,13 @@ function Notes() {
 
     // Filters: the tag lives in the URL (?tag=...), the search text in local state 
     const [searchParams] = useSearchParams()
+
+    const { folderId } = useParams()
+    const activeFolderId = folderId ?? null
+
+    // TEMPORARY: fake folders until the API is deployed
+    const [folders] = useState<Folder[]>(MOCK_FOLDERS)
+
     const activeTag = searchParams.get("tag")
     const [query, setQuery] = useState("")
 
@@ -201,16 +211,29 @@ function Notes() {
         .map(([name, count]) => ({ name, count }))
         .sort((a, b) => a.name.localeCompare(b.name))
 
-    // Apply the tag filter and the search text
+    const folderTree = buildFolderTree(folders)
+    const activeFolder = folders.find((f) => f._id === activeFolderId) ?? null
+    const unfiledCount = notes.filter((note) => (note.folderId ?? null) === null).length
+
+    // Apply the folder filter, the tag filter and the search text
     const search = query.trim().toLowerCase()
     const visibleNotes = notes.filter((note) => {
+        const noteFolder = note.folderId ?? null
+        const matchesFolder = 
+            activeFolderId === null ||
+            (activeFolderId === UNFILED ? noteFolder === null : noteFolder === activeFolderId)
         const matchesTag = activeTag === null || note.tags.includes(activeTag)
         const matchesSearch = 
             search === "" ||
             note.title.toLowerCase().includes(search) ||
             note.content.toLowerCase().includes(search)
-        return matchesTag && matchesSearch
+        return matchesFolder && matchesTag && matchesSearch
     })
+
+    const heading = 
+        activeFolderId === UNFILED ? "Unfiled"
+        : activeFolder ? activeFolder.name
+        : activeTag ?? "All notes"
 
     if (isLoading) {
         return <Spinner />
@@ -226,7 +249,14 @@ function Notes() {
 
     return (
         <div className="flex min-h-svh flex-col gap-4 bg-background p-4 md:flex-row">
-            <NotesSidebar totalNotes={notes.length} tags={tags} activeTag={activeTag}/>
+            <NotesSidebar 
+                totalNotes={notes.length} 
+                unfiledCount={unfiledCount}
+                folders={folderTree}
+                tags={tags} 
+                activeFolderId={activeFolderId}
+                activeTag={activeTag}
+            />
             
             <main className="min-w-0 flex-1 px-1 py-2 md:px-4">
                 <div className="flex flex-wrap items-end justify-between gap-4">
@@ -243,7 +273,7 @@ function Notes() {
                                 </>
                             )}
                         </nav>
-                        <h1 className="text-3xl font-extrabold tracking-tight">{activeTag ?? "All notes"}</h1>
+                        <h1 className="text-3xl font-extrabold tracking-tight">{heading}</h1>
                         <p className="text-sm text-muted-foreground">
                             {visibleNotes.length} {visibleNotes.length === 1 ? "note": "notes"}
                         </p>
