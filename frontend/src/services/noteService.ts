@@ -1,3 +1,5 @@
+import { request } from "@/services/apiRequest"
+
 // The shape of a note as it comes back from the backend
 export interface Note {
     _id: string
@@ -5,6 +7,7 @@ export interface Note {
     content: string
     userId: string
     tags: string[]
+    folderId?: string | null
     createdAt: string
     updatedAt: string
 }
@@ -14,34 +17,6 @@ interface NotePayload {
     title: string
     content: string
     tags: string[]
-}
-
-// Shared internal helper: handles method, auth header, optional body, and errors
-async function request(
-    method: string,
-    path: string,
-    accessToken: string,
-    body?: unknown
-) {
-    const response = await fetch(path, {
-        method,
-        credentials: "include",
-        headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${accessToken}`,
-        },
-        // Only attach a body for methods that have one (POST/PUT)
-        body: body ? JSON.stringify(body) : undefined,
-    })
-
-    // fetch does NOT throw on 4xx/5xx - we must check ourselves
-    if (!response.ok) {
-        const errorData = await response.json().catch(() => null)
-        const message = errorData?.error ?? errorData?.message ?? "Something went wrong. Please try again."
-        throw new Error(message)
-    }
-
-    return response.json()
 }
 
 export function getNotesRequest(accessToken: string) {

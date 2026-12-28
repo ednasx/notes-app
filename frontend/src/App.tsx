@@ -30,7 +30,16 @@ function App() {
             <ProtectedRoute>
               <Notes />
             </ProtectedRoute>
-          } />
+          } 
+        />
+        <Route 
+            path="/folders/:folderId" 
+            element={
+              <ProtectedRoute>
+                <Notes />
+              </ProtectedRoute>
+            }
+        />
         <Route path="*" element={<Navigate to="/notes" replace />} />
       </Routes>
       <Toaster />
