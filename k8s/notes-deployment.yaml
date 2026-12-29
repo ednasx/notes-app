@@ -18,7 +18,7 @@ spec:
         - name: ghcr-pull-secret
       containers:
         - name: notes-service
-          image: ghcr.io/ednasx/notes-service:6742c3152ba933295187ffb35881dc105130c90e
+          image: ghcr.io/ednasx/notes-service:92efc36f87d0597559ff771bc547c7dfaaeaa68a
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3002
@@ -27,3 +27,10 @@ spec:
                 name: notes-config
             - secretRef:
                 name: notes-secret
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3002
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            
